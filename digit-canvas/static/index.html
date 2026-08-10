@@ -1,0 +1,645 @@
+<!DOCTYPE html>
+<html lang="en">
+
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Digit Canvas</title>
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link
+        href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600&family=JetBrains+Mono:wght@400;700&display=swap"
+        rel="stylesheet">
+    <style>
+        *,
+        *::before,
+        *::after {
+            box-sizing: border-box;
+            margin: 0;
+            padding: 0;
+        }
+
+        :root {
+            --bg: #0B0D14;
+            --surface: #13151F;
+            --surface-2: #1B1E2B;
+            --border: #252838;
+            --border-hover: #393D55;
+            --text: #C8CCDF;
+            --text-dim: #565B78;
+            --text-faint: #2F3347;
+            --accent: #6B8EFF;
+            --accent-glow: rgba(107, 142, 255, 0.18);
+            --accent-dim: rgba(107, 142, 255, 0.07);
+            --highlight: #FBAA36;
+            --highlight-glow: rgba(251, 170, 54, 0.22);
+            --success: #4EC87A;
+        }
+
+        html,
+        body {
+            height: 100%;
+        }
+
+        body {
+            min-height: 100%;
+            background: var(--bg);
+            color: var(--text);
+            font-family: 'Inter', system-ui, -apple-system, sans-serif;
+            font-size: 14px;
+            line-height: 1.5;
+            -webkit-font-smoothing: antialiased;
+            -moz-osx-font-smoothing: grayscale;
+            display: flex;
+            flex-direction: column;
+        }
+
+        /* ── Header ── */
+        header {
+            display: flex;
+            align-items: center;
+            justify-content: space-between;
+            padding: 18px 32px;
+            border-bottom: 1px solid var(--border);
+            flex-shrink: 0;
+        }
+
+        .wordmark {
+            display: flex;
+            align-items: center;
+            gap: 10px;
+            font-size: 12px;
+            font-weight: 600;
+            letter-spacing: 0.13em;
+            text-transform: uppercase;
+            color: var(--text);
+            text-decoration: none;
+        }
+
+        .logo-pip {
+            width: 8px;
+            height: 8px;
+            border-radius: 50%;
+            background: var(--accent);
+            box-shadow: 0 0 10px var(--accent), 0 0 20px var(--accent-glow);
+            flex-shrink: 0;
+        }
+
+        .status {
+            display: flex;
+            align-items: center;
+            gap: 7px;
+            font-size: 12px;
+            color: var(--text-dim);
+        }
+
+        .status-dot {
+            width: 6px;
+            height: 6px;
+            border-radius: 50%;
+            background: var(--text-faint);
+            flex-shrink: 0;
+            transition: background 0.25s, box-shadow 0.25s;
+        }
+
+        .status-dot.idle {
+            background: var(--text-faint);
+            box-shadow: none;
+        }
+
+        .status-dot.thinking {
+            background: var(--accent);
+            box-shadow: 0 0 0 3px var(--accent-glow);
+            animation: blink 0.9s ease-in-out infinite;
+        }
+
+        .status-dot.ready {
+            background: var(--success);
+            box-shadow: 0 0 0 3px rgba(78, 200, 122, 0.18);
+        }
+
+        .status-dot.error {
+            background: #FF5F5F;
+            box-shadow: 0 0 0 3px rgba(255, 95, 95, 0.18);
+        }
+
+        @keyframes blink {
+
+            0%,
+            100% {
+                opacity: 1;
+            }
+
+            50% {
+                opacity: 0.3;
+            }
+        }
+
+        /* ── Main layout ── */
+        main {
+            flex: 1;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            padding: 44px 32px;
+        }
+
+        .workspace {
+            display: grid;
+            grid-template-columns: 280px 1fr;
+            gap: 36px;
+            width: 100%;
+            max-width: 700px;
+            align-items: start;
+        }
+
+        /* ── Input column ── */
+        .input-col {
+            display: flex;
+            flex-direction: column;
+            gap: 12px;
+        }
+
+        .col-label {
+            font-size: 10px;
+            font-weight: 600;
+            letter-spacing: 0.13em;
+            text-transform: uppercase;
+            color: var(--text-faint);
+        }
+
+        .canvas-frame {
+            position: relative;
+            border: 1px solid var(--border);
+            border-radius: 8px;
+            overflow: hidden;
+            background: #000;
+            transition: border-color 0.2s, box-shadow 0.2s;
+        }
+
+        .canvas-frame.drawing {
+            border-color: var(--border-hover);
+            box-shadow:
+                0 0 0 1px rgba(107, 142, 255, 0.12),
+                0 0 28px rgba(107, 142, 255, 0.08),
+                inset 0 0 0 1px rgba(107, 142, 255, 0.04);
+        }
+
+        /* Faint grid overlay — purely decorative */
+        .canvas-frame::after {
+            content: '';
+            position: absolute;
+            inset: 0;
+            background-image:
+                linear-gradient(rgba(107, 142, 255, 0.032) 1px, transparent 1px),
+                linear-gradient(90deg, rgba(107, 142, 255, 0.032) 1px, transparent 1px);
+            background-size: 28px 28px;
+            pointer-events: none;
+            mix-blend-mode: screen;
+        }
+
+        #canvas {
+            display: block;
+            cursor: crosshair;
+            touch-action: none;
+        }
+
+        .clear-btn {
+            width: 100%;
+            padding: 9px 0;
+            background: none;
+            border: 1px solid var(--border);
+            border-radius: 6px;
+            color: var(--text-dim);
+            font-family: 'Inter', inherit;
+            font-size: 11px;
+            font-weight: 600;
+            letter-spacing: 0.09em;
+            text-transform: uppercase;
+            cursor: pointer;
+            transition: border-color 0.15s, color 0.15s, background 0.15s, transform 0.1s;
+        }
+
+        .clear-btn:hover {
+            border-color: var(--border-hover);
+            color: var(--text);
+            background: var(--surface-2);
+        }
+
+        .clear-btn:active {
+            transform: translateY(1px);
+        }
+
+        .canvas-hint {
+            font-size: 11px;
+            color: var(--text-faint);
+            text-align: center;
+            letter-spacing: 0.02em;
+        }
+
+        /* ── Output column (card) ── */
+        .output-col {
+            background: var(--surface);
+            border: 1px solid var(--border);
+            border-radius: 10px;
+            overflow: hidden;
+            display: flex;
+            flex-direction: column;
+        }
+
+        /* Prediction readout */
+        .readout {
+            padding: 24px 24px 20px;
+        }
+
+        .section-eyebrow {
+            font-size: 10px;
+            font-weight: 600;
+            letter-spacing: 0.14em;
+            text-transform: uppercase;
+            color: var(--text-faint);
+            margin-bottom: 14px;
+        }
+
+        .digit-row {
+            display: flex;
+            align-items: flex-end;
+            gap: 20px;
+        }
+
+        .digit-value {
+            font-family: 'JetBrains Mono', monospace;
+            font-size: 86px;
+            font-weight: 700;
+            line-height: 0.88;
+            letter-spacing: -0.02em;
+            color: var(--accent);
+            text-shadow: 0 0 36px var(--accent-glow);
+            user-select: none;
+            min-width: 56px;
+        }
+
+        .digit-value.empty {
+            color: var(--text-faint);
+            text-shadow: none;
+        }
+
+        .digit-meta {
+            padding-bottom: 4px;
+            display: flex;
+            flex-direction: column;
+            gap: 3px;
+        }
+
+        .conf-value {
+            font-family: 'JetBrains Mono', monospace;
+            font-size: 23px;
+            font-weight: 400;
+            line-height: 1;
+            letter-spacing: -0.01em;
+            color: var(--text);
+        }
+
+        .conf-value.empty {
+            color: var(--text-faint);
+        }
+
+        .conf-label {
+            font-size: 10px;
+            font-weight: 500;
+            letter-spacing: 0.1em;
+            text-transform: uppercase;
+            color: var(--text-dim);
+        }
+
+        /* Divider */
+        .rule {
+            height: 1px;
+            background: var(--border);
+        }
+
+        /* Score distribution */
+        .chart {
+            padding: 20px 24px 24px;
+        }
+
+        .bars {
+            display: flex;
+            flex-direction: column;
+            gap: 6px;
+            margin-top: 14px;
+        }
+
+        .bar-row {
+            display: grid;
+            grid-template-columns: 18px 1fr 44px;
+            gap: 10px;
+            align-items: center;
+        }
+
+        .bar-digit {
+            font-family: 'JetBrains Mono', monospace;
+            font-size: 12px;
+            color: var(--text-dim);
+            text-align: right;
+            line-height: 1;
+            transition: color 0.2s;
+        }
+
+        .bar-track {
+            height: 7px;
+            background: var(--surface-2);
+            border-radius: 99px;
+            overflow: hidden;
+        }
+
+        .bar-fill {
+            height: 100%;
+            border-radius: 99px;
+            width: 0%;
+            background: var(--border-hover);
+            transition: width 0.38s cubic-bezier(0.22, 1, 0.36, 1), background 0.22s, box-shadow 0.22s;
+        }
+
+        .bar-pct {
+            font-family: 'JetBrains Mono', monospace;
+            font-size: 11px;
+            color: var(--text-dim);
+            text-align: right;
+            font-variant-numeric: tabular-nums;
+            transition: color 0.2s;
+        }
+
+        /* Active (predicted) bar row */
+        .bar-row.active .bar-digit {
+            color: var(--highlight);
+        }
+
+        .bar-row.active .bar-fill {
+            background: var(--highlight);
+            box-shadow: 0 0 8px var(--highlight-glow);
+        }
+
+        .bar-row.active .bar-pct {
+            color: var(--highlight);
+            font-weight: 700;
+        }
+
+        /* ── Responsive ── */
+        @media (max-width: 620px) {
+            header {
+                padding: 14px 20px;
+            }
+
+            main {
+                padding: 24px 16px;
+            }
+
+            .workspace {
+                grid-template-columns: 1fr;
+                justify-items: center;
+                gap: 20px;
+            }
+
+            .input-col {
+                width: 280px;
+            }
+
+            .output-col {
+                width: 280px;
+            }
+        }
+
+        @media (prefers-reduced-motion: reduce) {
+
+            *,
+            *::before,
+            *::after {
+                animation-duration: 0.001ms !important;
+                transition-duration: 0.001ms !important;
+            }
+        }
+    </style>
+</head>
+
+<body>
+
+    <header>
+        <div class="wordmark">
+            <span class="logo-pip" aria-hidden="true"></span>
+            Digit Canvas
+        </div>
+        <div class="status">
+            <div class="status-dot idle" id="statusDot" aria-hidden="true"></div>
+            <span id="statusText">Ready to draw</span>
+        </div>
+    </header>
+
+    <main>
+        <div class="workspace">
+
+            <!-- Drawing input -->
+            <div class="input-col">
+                <div class="col-label">Input</div>
+                <div class="canvas-frame" id="canvasFrame">
+                    <canvas id="canvas" width="280" height="280"
+                        aria-label="Drawing canvas — draw a digit here"></canvas>
+                </div>
+                <button class="clear-btn" id="clearBtn">Clear canvas</button>
+                <p class="canvas-hint">Draw any digit from 0 to 9</p>
+            </div>
+
+            <!-- Prediction output -->
+            <div class="output-col">
+
+                <div class="readout">
+                    <div class="section-eyebrow">Prediction</div>
+                    <div class="digit-row">
+                        <div class="digit-value empty" id="digitVal" aria-live="polite" aria-atomic="true">—</div>
+                        <div class="digit-meta">
+                            <div class="conf-value empty" id="confVal">—</div>
+                            <div class="conf-label">confidence</div>
+                        </div>
+                    </div>
+                </div>
+
+                <div class="rule"></div>
+
+                <div class="chart">
+                    <div class="section-eyebrow">Score Distribution</div>
+                    <div class="bars" id="bars" role="list" aria-label="Scores for each digit 0 through 9"></div>
+                </div>
+
+            </div>
+        </div>
+    </main>
+
+    <script>
+        const canvas = document.getElementById('canvas');
+        const ctx = canvas.getContext('2d');
+        const frame = document.getElementById('canvasFrame');
+        const clearBtn = document.getElementById('clearBtn');
+        const digitVal = document.getElementById('digitVal');
+        const confVal = document.getElementById('confVal');
+        const barsEl = document.getElementById('bars');
+        const statusDot = document.getElementById('statusDot');
+        const statusText = document.getElementById('statusText');
+
+        // ── Canvas init ──────────────────────────────────────
+        ctx.fillStyle = '#000';
+        ctx.fillRect(0, 0, 280, 280);
+        ctx.strokeStyle = '#fff';
+        ctx.lineWidth = 18;
+        ctx.lineCap = 'round';
+        ctx.lineJoin = 'round';
+
+        // ── Build bar rows ───────────────────────────────────
+        for (let d = 0; d < 10; d++) {
+            const row = document.createElement('div');
+            row.className = 'bar-row';
+            row.id = `row${d}`;
+            row.setAttribute('role', 'listitem');
+            row.innerHTML = `
+      <span class="bar-digit">${d}</span>
+      <div class="bar-track"><div class="bar-fill" id="fill${d}"></div></div>
+      <span class="bar-pct" id="pct${d}">—</span>
+    `;
+            barsEl.appendChild(row);
+        }
+
+        // ── Drawing state ────────────────────────────────────
+        let drawing = false;
+        let hasInk = false;
+        let debounce = null;
+        let px = 0, py = 0;
+
+        function toCanvas(e) {
+            const r = canvas.getBoundingClientRect();
+            const sx = canvas.width / r.width;
+            const sy = canvas.height / r.height;
+            const s = e.touches ? e.touches[0] : e;
+            return { x: (s.clientX - r.left) * sx, y: (s.clientY - r.top) * sy };
+        }
+
+        function startStroke(e) {
+            e.preventDefault();
+            drawing = true;
+            frame.classList.add('drawing');
+            const p = toCanvas(e);
+            px = p.x; py = p.y;
+            // Single tap / click — paint a dot
+            ctx.beginPath();
+            ctx.arc(px, py, ctx.lineWidth / 2, 0, Math.PI * 2);
+            ctx.fillStyle = '#fff';
+            ctx.fill();
+            hasInk = true;
+            schedulePredict();
+        }
+
+        function continueStroke(e) {
+            if (!drawing) return;
+            e.preventDefault();
+            const p = toCanvas(e);
+            ctx.beginPath();
+            ctx.moveTo(px, py);
+            ctx.lineTo(p.x, p.y);
+            ctx.stroke();
+            px = p.x; py = p.y;
+            schedulePredict();
+        }
+
+        function endStroke() {
+            drawing = false;
+            frame.classList.remove('drawing');
+        }
+
+        // ── Prediction ───────────────────────────────────────
+        function schedulePredict() {
+            clearTimeout(debounce);
+            setStatus('thinking', 'Analyzing…');
+            debounce = setTimeout(runPredict, 500);
+        }
+
+        async function runPredict() {
+            if (!hasInk) return;
+            const dataURL = canvas.toDataURL('image/png');
+            try {
+                const res = await fetch('http://localhost:8000/predict', {
+                    method: 'POST',
+                    headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify({ image: dataURL }),
+                });
+                if (!res.ok) throw new Error(`HTTP ${res.status}`);
+                const data = await res.json();
+                showResult(data);
+                setStatus('ready', 'Model ready');
+            } catch {
+                setStatus('error', 'Backend unreachable');
+            }
+        }
+
+        function showResult({ digit, confidence, scores }) {
+            // Animate digit readout in
+            digitVal.textContent = digit;
+            digitVal.classList.remove('empty');
+            digitVal.animate(
+                [{ opacity: 0, transform: 'translateY(-5px)' }, { opacity: 1, transform: 'translateY(0)' }],
+                { duration: 160, easing: 'ease-out', fill: 'forwards' }
+            );
+
+            confVal.textContent = (confidence * 100).toFixed(1) + '%';
+            confVal.classList.remove('empty');
+            confVal.animate(
+                [{ opacity: 0 }, { opacity: 1 }],
+                { duration: 200, easing: 'ease-out', fill: 'forwards', delay: 40 }
+            );
+
+            // Update bars
+            for (let d = 0; d < 10; d++) {
+                const pct = scores[d] * 100;
+                document.getElementById(`fill${d}`).style.width = pct.toFixed(3) + '%';
+                document.getElementById(`pct${d}`).textContent = pct.toFixed(1) + '%';
+                document.getElementById(`row${d}`).classList.toggle('active', d === digit);
+            }
+        }
+
+        function setStatus(state, text) {
+            statusDot.className = 'status-dot ' + state;
+            statusText.textContent = text;
+        }
+
+        // ── Clear ────────────────────────────────────────────
+        function clearAll() {
+            clearTimeout(debounce);
+            ctx.fillStyle = '#000';
+            ctx.fillRect(0, 0, 280, 280);
+            hasInk = false;
+
+            digitVal.textContent = '—';
+            digitVal.classList.add('empty');
+            confVal.textContent = '—';
+            confVal.classList.add('empty');
+
+            for (let d = 0; d < 10; d++) {
+                document.getElementById(`fill${d}`).style.width = '0%';
+                document.getElementById(`pct${d}`).textContent = '—';
+                document.getElementById(`row${d}`).classList.remove('active');
+            }
+            setStatus('idle', 'Ready to draw');
+        }
+
+        // ── Event listeners ──────────────────────────────────
+        canvas.addEventListener('mousedown', startStroke);
+        canvas.addEventListener('mousemove', continueStroke);
+        canvas.addEventListener('mouseup', endStroke);
+        canvas.addEventListener('mouseleave', endStroke);
+
+        canvas.addEventListener('touchstart', startStroke, { passive: false });
+        canvas.addEventListener('touchmove', continueStroke, { passive: false });
+        canvas.addEventListener('touchend', endStroke, { passive: false });
+
+        clearBtn.addEventListener('click', clearAll);
+    </script>
+</body>
+
+</html>
